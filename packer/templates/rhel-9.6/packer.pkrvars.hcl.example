@@ -1,0 +1,50 @@
+# ==============================================================================
+# Variables Definition Example - Red Hat Enterprise Linux 9.6 Offline Template
+# Copy to packer.pkrvars.hcl and fill in your target vCenter topology.
+# Sensitive values (vcenter_password, ssh_password_hash) are fed via RAM by
+# build.ps1 (Windows) or packer/build.sh (Linux/WSL/Git Bash).
+# ==============================================================================
+
+# --- vCenter Server Endpoint ---
+vcenter_server              = "<VCENTER_SERVER>"
+vcenter_user                = "<VCENTER_USER>"
+vcenter_insecure_connection = true
+
+# --- vSphere Infrastructure Placement ---
+vcenter_datacenter    = "<VCENTER_DATACENTER>"
+vcenter_cluster       = "<VCENTER_CLUSTER>"
+vcenter_host          = "" # Optional: pin to specific ESXi host (recommended same host as ISO datastore)
+vcenter_resource_pool = "Resources"
+vcenter_datastore     = "<VCENTER_DATASTORE>"
+vcenter_folder        = "vm-templates"
+vcenter_network       = "<VCENTER_NETWORK>" # Attached to template NIC; no DHCP/Internet needed during build
+
+# --- Full 12 GB RHEL 9.6 DVD ISO Path (Datastore or Content Library) ---
+iso_paths = [
+  "[<VCENTER_DATASTORE>] <PATH_TO_ISO>/rhel-9.6-x86_64-dvd.iso"
+]
+
+# --- Virtual Machine Template Identity & Hardware ---
+vm_name          = "tpl-rhel-9.6-golden"
+vm_guest_os_type = "rhel9_64Guest"
+vm_firmware      = "efi"      # Supported: efi, efi-secure, bios
+vm_cdrom_type    = "sata"     # Cleanly removed after build (remove_cdrom = true)
+boot_order       = "disk,cdrom"
+boot_wait        = "8s"
+
+vm_cpu_cores = 2
+vm_mem_size  = 4096           # Minimum 4096 MB recommended for RHEL 9.6 12 GB DVD Anaconda
+vm_disk_size = 40960          # 40 GB Thin-Provisioned LVM (root LV easily expands on clone)
+vm_disk_thin = true
+
+# --- Guest OS Settings ---
+vm_guest_os_language = "en_US.UTF-8"
+vm_guest_os_keyboard = "us"
+vm_guest_os_timezone = "Asia/Ho_Chi_Minh"
+vm_selinux_mode      = "enforcing"
+vm_enable_cloudinit  = true
+ssh_username         = "sysadmin"
+
+# --- Offline Build Wait Timeout (no SSH / no DHCP / no HTTP callback) ---
+shutdown_timeout    = "60m"
+convert_to_template = true

@@ -171,7 +171,8 @@ sync_packer_vars_from_terraform() {
 
     local tf_file=""
     for candidate in "${REPO_ROOT}/terraform/profiles/generic-vms/terraform.tfvars" \
-                     "${REPO_ROOT}/terraform/profiles/elastic-stack/terraform.tfvars"; do
+                     "${REPO_ROOT}/terraform/profiles/elastic-stack/terraform.tfvars" \
+                     "${REPO_ROOT}/terraform/profiles/"*/terraform.tfvars; do
         if [[ -f "${candidate}" ]]; then
             local test_server
             test_server=$(grep -E '^\s*vsphere_server\s*=' "${candidate}" | head -n 1 | cut -d'"' -f2 || true)

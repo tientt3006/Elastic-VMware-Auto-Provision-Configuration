@@ -16,7 +16,7 @@ resource "vsphere_virtual_machine" "vm" {
 
   # Inheritance and Override Pattern for Storage, Host, and Folder
   datastore_id   = try(var.datastore_mapping[each.value.datastore_name], var.datastore_id)
-  host_system_id = try(var.host_mapping[each.value.host_name], null)
+  host_system_id = try(var.host_mapping[each.value.host_name], var.host_system_id, null)
   folder         = each.value.folder_name != null && each.value.folder_name != "" ? try(var.folder_mapping[each.value.folder_name], each.value.folder_name) : var.folder
 
   num_cpus = each.value.cpu_count
@@ -59,38 +59,43 @@ resource "vsphere_virtual_machine" "vm" {
   clone {
     template_uuid = coalesce(try(each.value.template_id, null), var.template_id)
 
-    customize {
-      # Windows Guest Customization (Sysprep)
-      dynamic "windows_options" {
-        for_each = can(regex("(?i)win", coalesce(try(each.value.template_guest_id, null), var.template_guest_id))) ? [1] : []
-        content {
-          computer_name  = substr(replace(each.value.hostname, "_", "-"), 0, 15)
-          admin_password = try(
-            each.value.admin_password != null && each.value.admin_password != "" ? each.value.admin_password : (
-              var.windows_admin_password != null && var.windows_admin_password != "" ? var.windows_admin_password : null
-            ),
-            null
-          )
-          workgroup      = coalesce(try(each.value.workgroup, null), var.windows_workgroup, "WORKGROUP")
-          auto_logon     = false
+    dynamic "customize" {
+      for_each = var.enable_guest_customization || can(regex("(?i)win", coalesce(try(each.value.template_guest_id, null), var.template_guest_id))) ? [1] : []
+      content {
+        # Windows Guest Customization (Sysprep)
+        dynamic "windows_options" {
+          for_each = can(regex("(?i)win", coalesce(try(each.value.template_guest_id, null), var.template_guest_id))) ? [1] : []
+          content {
+            computer_name  = substr(replace(each.value.hostname, "_", "-"), 0, 15)
+            admin_password = try(
+              each.value.admin_password != null && each.value.admin_password != "" ? each.value.admin_password : (
+                var.windows_admin_password != null && var.windows_admin_password != "" ? var.windows_admin_password : null
+              ),
+              null
+            )
+            workgroup      = coalesce(try(each.value.workgroup, null), var.windows_workgroup, "WORKGROUP")
+            time_zone      = try(each.value.time_zone, var.windows_timezone_code, null)
+            auto_logon     = false
+          }
         }
-      }
 
-      # Linux Guest Customization (Open-VM-Tools / Cloud-Init)
-      dynamic "linux_options" {
-        for_each = !can(regex("(?i)win", coalesce(try(each.value.template_guest_id, null), var.template_guest_id))) ? [1] : []
-        content {
-          host_name = each.value.hostname
-          domain    = coalesce(each.value.domain_name, var.default_domain_name)
+        # Linux Guest Customization (Open-VM-Tools / Cloud-Init)
+        dynamic "linux_options" {
+          for_each = !can(regex("(?i)win", coalesce(try(each.value.template_guest_id, null), var.template_guest_id))) ? [1] : []
+          content {
+            host_name = each.value.hostname
+            domain    = coalesce(each.value.domain_name, var.default_domain_name)
+            time_zone = try(each.value.timezone, var.timezone, null)
+          }
         }
-      }
 
-      network_interface {
-        ipv4_address = each.value.ip_address
-        ipv4_netmask = each.value.netmask
+        network_interface {
+          ipv4_address = each.value.ip_address
+          ipv4_netmask = each.value.netmask
+        }
+        ipv4_gateway    = each.value.gateway
+        dns_server_list = try(length(each.value.dns_servers) > 0 ? each.value.dns_servers : null, var.default_dns_servers)
       }
-      ipv4_gateway    = each.value.gateway
-      dns_server_list = try(length(each.value.dns_servers) > 0 ? each.value.dns_servers : null, var.default_dns_servers)
     }
   }
 
@@ -105,6 +110,20 @@ resource "vsphere_virtual_machine" "vm" {
         "guestinfo.metadata" = base64encode(<<-EOF
           instance-id: "${each.value.name}"
           local-hostname: "${each.value.hostname}"
+          network:
+            version: 2
+            ethernets:
+              all-en-interfaces:
+                match:
+                  name: "en*"
+                dhcp4: false
+                addresses:
+                  - ${each.value.ip_address}/${each.value.netmask}
+                routes:
+                  - to: default
+                    via: ${each.value.gateway}
+                nameservers:
+                  addresses: ${jsonencode(try(length(each.value.dns_servers) > 0 ? each.value.dns_servers : var.default_dns_servers, ["8.8.8.8", "8.8.4.4"]))}
         EOF
         )
         "guestinfo.metadata.encoding" = "base64"
@@ -113,6 +132,10 @@ resource "vsphere_virtual_machine" "vm" {
         hostname: ${each.value.hostname}
         fqdn: ${each.value.hostname}.${coalesce(each.value.domain_name, var.default_domain_name)}
         manage_etc_hosts: true
+        growpart:
+          mode: auto
+          devices: ['/']
+        resize_rootfs: true
 %{if var.ssh_username != "" && !can(regex("<.*>", var.ssh_username)) && var.ssh_public_key != "" && !can(regex("<.*>", var.ssh_public_key))~}
 
         runcmd:
