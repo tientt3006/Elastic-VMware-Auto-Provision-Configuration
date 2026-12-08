@@ -33,9 +33,12 @@ ansible/products/*/inventories/*/group_vars/all/shared_env.yml
 
 # Packer build caches
 packer_cache/
+packer/templates/*/manifests/
 *.box
 
 # OS, editor, and IDE temporary artifacts
+__pycache__/
+*.pyc
 .DS_Store
 Thumbs.db
 .vscode/
@@ -58,3 +61,9 @@ state/
 # Execution and deploy logs
 *.log
 /tmp/
+
+/docs/
+/.agents/
+/terraform/profiles/*
+!/terraform/profiles/elastic-stack/
+!/terraform/profiles/generic-vms/
